@@ -1,5 +1,7 @@
 # JardiNaHora: API
 
+Demonstração do mapa, com posição simulada: <https://jardinahora.github.io/frontend/>.
+
 Java 17, Spring Boot 3 e PostgreSQL.
 
 ```bash
