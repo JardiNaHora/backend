@@ -2,6 +2,7 @@ package com.jardinahora.backend.controllers;
 
 import com.jardinahora.backend.models.UserRole;
 import com.jardinahora.backend.models.User;
+import com.jardinahora.backend.models.UserRole;
 import com.jardinahora.backend.repositories.UserRepository;
 import com.jardinahora.backend.dtos.UserDTO;
 import com.jardinahora.backend.repositories.UserRoleRepository;

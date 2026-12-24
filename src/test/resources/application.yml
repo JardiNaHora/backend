@@ -1,0 +1,28 @@
+# Banco em memória e credenciais falsas: os testes não acessam nada fora da máquina.
+spring:
+  mail:
+    host: localhost
+    username: teste@exemplo.test
+  datasource:
+    url: jdbc:h2:mem:jardinahora;MODE=PostgreSQL
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: teste
+            client-secret: teste
+          google:
+            client-id: teste
+            client-secret: teste
+            scope: email, profile
+frontend:
+  url: http://localhost:3000
+admin:
+  email: admin@exemplo.test
+app:
+  name: JardiNaHora
+  device-key: chave-de-teste

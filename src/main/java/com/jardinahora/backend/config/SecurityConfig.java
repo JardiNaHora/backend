@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -20,6 +21,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -86,22 +89,30 @@ public class SecurityConfig {
 
         AuthenticationManager manager = builder.build();
 
+        // O painel lê o cookie XSRF-TOKEN e devolve o valor no cabeçalho X-XSRF-TOKEN.
+        CookieCsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokens.setCookiePath("/");
+        CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
+        csrfHandler.setCsrfRequestAttributeName(null); // envia o cookie já na primeira resposta
+
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(csrfHandler)
+                        // O ESP32 usa chave própria; o login por senha é um formulário enviado antes da sessão.
+                        .ignoringRequestMatchers("/api/embedded-system/data", "/sign-in"))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 //                .csrf(AbstractHttpConfigurer::disable)
 //                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(customizer -> customizer
                         .requestMatchers("/home/auth").permitAll()
-                        // Endpoint público para receber dados do sistema embarcado (ESP32)
-                        // TODO: Considerar adicionar autenticação por token/API key para maior segurança
+                        .requestMatchers(HttpMethod.GET, "/position").permitAll()
+                        // O sistema embarcado (ESP32) não faz login: o controller confere a chave X-Device-Key
                         .requestMatchers("/api/embedded-system/data").permitAll()
                         // Endpoints públicos para confirmação de e-mail
                         .requestMatchers("/user/confirm-email").permitAll()
                         .requestMatchers("/user/resend-confirmation").permitAll()
                         .requestMatchers("/admin/**").hasAuthority("ADMIN")
-                        .requestMatchers("/api/notifications/**").hasAuthority("USER")
-                        .requestMatchers("/api/realtime/**").hasAuthority("USER")
+                        .requestMatchers("/api/notifications/**").hasAnyAuthority("USER", "ADMIN")
+                        .requestMatchers("/api/realtime/**").hasAnyAuthority("USER", "ADMIN")
                         .requestMatchers("/user/**").hasAnyAuthority("USER", "ADMIN")
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasAuthority("ADMIN")
@@ -168,7 +179,7 @@ public class SecurityConfig {
         // Permite métodos necessários para o sistema embarcado e frontend
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowCredentials(true);
-        configuration.setAllowedHeaders(Arrays.asList("Authorization", "Cache-Control", "Content-Type", "X-Requested-With"));
+        configuration.setAllowedHeaders(Arrays.asList("Authorization", "Cache-Control", "Content-Type", "X-Requested-With", "X-XSRF-TOKEN"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

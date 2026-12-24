@@ -8,6 +8,7 @@ import com.jardinahora.backend.repositories.UserRoleRepository;
 import com.jardinahora.backend.services.oauth2.OAuth2UserDetailFactory;
 import com.jardinahora.backend.services.oauth2.OAuth2UserDetails;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -28,6 +29,10 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
     private final UserRepository userRepository;
 
     private final UserRoleRepository userRoleRepository;
+
+    // E-mail Google que recebe o papel ADMIN ao entrar. Vazio: ninguém recebe.
+    @Value("${admin.email:}")
+    private String adminEmail = "";
 
     @Override
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
@@ -101,13 +106,24 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
 
         user.setRoles(new HashSet<>());
         user.getRoles().add(userRoleRepository.findByName("USER"));
+        grantFirstAdmin(user);
 
         return userRepository.save(user);
     }
 
     public User updateOAuth2UserDetail(User user, OAuth2UserDetails oAuth2UserDetails) {
         user.setUsername(oAuth2UserDetails.getEmail());
+        grantFirstAdmin(user);
         return userRepository.save(user);
+    }
+
+    // Só o Google: ele devolve o e-mail verificado. O GitHub devolve o nome da conta.
+    void grantFirstAdmin(User user) {
+        if (!adminEmail.isBlank() && "google".equals(user.getProviderId())
+                && adminEmail.equalsIgnoreCase(user.getUsername())
+                && user.getRoles().stream().noneMatch(role -> "ADMIN".equals(role.getName()))) {
+            user.getRoles().add(userRoleRepository.findByName("ADMIN"));
+        }
     }
 
 }

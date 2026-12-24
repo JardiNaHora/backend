@@ -1,5 +1,8 @@
 package com.jardinahora.backend.controllers;
 
+import org.springframework.beans.factory.annotation.Value;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import com.jardinahora.backend.dtos.EmbeddedSystemDTO;
 import com.jardinahora.backend.dtos.VehicleLocationDTO;
 import com.jardinahora.backend.models.EmbeddedSystem;
@@ -32,6 +35,10 @@ public class EmbeddedSystemController {
 
     private final EmbeddedSystemService embeddedSystemService;
 
+    // Chave compartilhada com o ESP32. Vazia: nenhum dado é aceito.
+    @Value("${app.device-key:}")
+    private String deviceKey;
+
     /**
      * Endpoint para receber dados do sistema embarcado (ESP32)
      * 
@@ -43,7 +50,12 @@ public class EmbeddedSystemController {
      */
     @PostMapping("/data")
     public ResponseEntity<BaseResponse> receiveEmbeddedSystemData(
+            @RequestHeader(value = "X-Device-Key", defaultValue = "") String receivedKey,
             @RequestBody @Valid EmbeddedSystemDTO dto) {
+        if (deviceKey.isBlank() || !MessageDigest.isEqual(
+                deviceKey.getBytes(StandardCharsets.UTF_8), receivedKey.getBytes(StandardCharsets.UTF_8))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         
         log.info("Recebendo dados do sistema embarcado para veículo: {}", dto.vehicleId());
         

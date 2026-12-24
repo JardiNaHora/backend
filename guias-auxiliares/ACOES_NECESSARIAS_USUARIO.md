@@ -18,7 +18,7 @@ O backend já envia notificações para o FCM quando está configurado. Se não 
    - **Windows (PowerShell)**:
 
      ```powershell
-     cd "C:\Users\guilherme.silva.TCE\Desktop\Projetos\JardiNaHora\backend"
+     cd "caminho\para\backend"
      [Convert]::ToBase64String([IO.File]::ReadAllBytes("firebase-credentials.json"))
      ```
 

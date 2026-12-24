@@ -35,3 +35,5 @@ app.notification.proximity-distance-km=0.5
 app.firebase.enabled=false
 app.firebase.credentials-path=
 app.firebase.credentials-json-base64=
+# Chave que o ESP32 envia no cabeçalho X-Device-Key
+app.device-key=
