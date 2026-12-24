@@ -137,7 +137,7 @@ public class SecurityConfig {
                     logout.logoutSuccessUrl(frontendUrl+"/login?logout");
                 })
                 .exceptionHandling( exception -> {
-                    exception.accessDeniedPage("/403");
+                    exception.accessDeniedHandler((request, response, denied) -> response.setStatus(403));
                 })
                 .authenticationManager(manager)
                 .oauth2Login(oauth2 -> {

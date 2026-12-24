@@ -15,3 +15,23 @@ jobs:
           java-version: 17
           cache: maven
       - run: mvn -B test -DskipTests=false # .mvn/maven.config pula os testes por padrão
+  imagem:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: jardinahora
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t api .
+      - name: Sobe a imagem e consulta a posição
+        run: |
+          docker run -d --name api --network host \
+            -e PROD_DB_HOST=localhost -e PROD_DB_PORT=5432 -e PROD_DB_NAME=jardinahora \
+            -e PROD_DB_USERNAME=postgres -e PROD_DB_PASSWORD=teste -e FRONTEND_URL=http://localhost:3000 \
+            -e GOOGLE_CLIENT_ID=x -e GOOGLE_CLIENT_SECRET=x -e GITHUB_CLIENT_ID=x -e GITHUB_CLIENT_SECRET=x api
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/position || { docker logs api; exit 1; }

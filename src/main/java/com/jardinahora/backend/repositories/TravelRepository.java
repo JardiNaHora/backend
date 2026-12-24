@@ -2,6 +2,7 @@ package com.jardinahora.backend.repositories;
 
 import com.jardinahora.backend.models.Travel;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Date;
@@ -17,6 +18,7 @@ public interface TravelRepository extends JpaRepository<Travel, UUID> {
     @Query("SELECT DISTINCT t.date FROM Travel t")
     List<String> findDistinctDates();
 
+    @Transactional
     void deleteByDate(Date date);
     
     /**

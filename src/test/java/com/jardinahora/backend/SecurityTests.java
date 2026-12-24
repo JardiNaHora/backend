@@ -122,6 +122,18 @@ class SecurityTests {
     }
 
     @Test
+    void travelKeepsItsDatesAndIsListedAndDeletedByDate() throws Exception {
+        mvc.perform(as("ADMIN", post("/travel")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_BODIES.get("travel"))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.date").isNotEmpty()).andExpect(jsonPath("$.startTime").isNotEmpty())
+                .andExpect(jsonPath("$.driver").value("Teste"));
+        mvc.perform(as("USER", get("/travel/distinctDates"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value(org.hamcrest.Matchers.startsWith("2026-12-23")));
+        mvc.perform(as("ADMIN", delete("/travel/byDate/2026-12-23")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(as("USER", get("/travel/byDate/2026-12-23"))).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
     void adminDeletesUser() throws Exception {
         mvc.perform(as("ADMIN", delete("/user/" + target.getId())).with(csrf())).andExpect(status().isOk());
         assertThat(users.findById(target.getId())).isEmpty();
