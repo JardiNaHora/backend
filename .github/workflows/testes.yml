@@ -14,7 +14,8 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: mvn -B test -DskipTests=false # .mvn/maven.config pula os testes por padrão
+      - env: { TZ: America/Fortaleza } # as horas não podem depender do fuso do servidor
+        run: mvn -B test -DskipTests=false # .mvn/maven.config pula os testes por padrão
   imagem:
     runs-on: ubuntu-latest
     services:

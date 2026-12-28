@@ -3,6 +3,7 @@ package com.jardinahora.backend.repositories;
 import com.jardinahora.backend.models.Travel;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Date;
@@ -18,8 +19,11 @@ public interface TravelRepository extends JpaRepository<Travel, UUID> {
     @Query("SELECT DISTINCT t.date FROM Travel t")
     List<String> findDistinctDates();
 
+    /** A entidade esconde as viagens apagadas; por isso a volta é direto na tabela. */
     @Transactional
-    void deleteByDate(Date date);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update tb_travel set removed_at = null, version = version + 1 where id = :id and removed_at is not null", nativeQuery = true)
+    int restore(UUID id);
     
     /**
      * Busca viagens por veículo em um intervalo de datas

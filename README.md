@@ -70,4 +70,4 @@ Para voltar atrás, veja `banco/desfazer`. A cópia tem dados pessoais: não env
 
 ## Login com painel e API em endereços diferentes
 
-O navegador não entrega ao painel o cookie de outro domínio. Para o login e as escritas, publique a API sob o endereço do painel, por um proxy. A página `/demonstracao` não precisa disso.
+O navegador não entrega ao painel o cookie de outro domínio. Para o login e as escritas, publique a API sob o endereço do painel, por um proxy. O proxy precisa enviar `X-Forwarded-For` e `X-Forwarded-Proto` com os valores que ele mesmo viu: sem isso, a API conta as senhas erradas de todos como se viessem de um só lugar. A página `/demonstracao` não precisa disso.

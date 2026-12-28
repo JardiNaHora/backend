@@ -1,6 +1,8 @@
 package com.jardinahora.backend.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.Where;
 import org.springframework.hateoas.RepresentationModel;
 
 import java.util.UUID;
@@ -9,6 +11,7 @@ import java.util.Date;
 
 @Entity
 @Table(name = "TB_TRAVEL")
+@Where(clause = "removed_at is null") // apagada: some de todas as consultas, e o registro fica
 public class Travel extends RepresentationModel<Travel> implements Serializable {
      private static final long serialVersionUID = 1L;
     @Id
@@ -21,6 +24,9 @@ public class Travel extends RepresentationModel<Travel> implements Serializable 
     private Date endTime;
     private Integer distanceTraveled;
     private Integer numberOfTrips;
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(columnDefinition = "timestamp(6) with time zone")
+    private Date removedAt;
 
     @Version
     @Column(nullable = false)
@@ -78,5 +84,11 @@ public class Travel extends RepresentationModel<Travel> implements Serializable 
         this.numberOfTrips = numberOfTrips;
     }
 
-
+    @JsonIgnore
+    public Date getRemovedAt() {
+        return removedAt;
+    }
+    public void setRemovedAt(Date removedAt) {
+        this.removedAt = removedAt;
+    }
 }

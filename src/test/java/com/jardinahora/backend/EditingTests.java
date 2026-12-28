@@ -1,12 +1,14 @@
 package com.jardinahora.backend;
 
 import com.jardinahora.backend.models.EmbeddedSystem;
+import com.jardinahora.backend.models.Travel;
 import com.jardinahora.backend.models.User;
 import com.jardinahora.backend.dtos.DeviceTokenDTO;
 import com.jardinahora.backend.repositories.*;
 import com.jardinahora.backend.services.PushNotificationService;
 import com.jardinahora.backend.services.impl.PushNotificationServiceImpl;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -26,6 +28,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -48,6 +52,10 @@ class EditingTests {
     private MockMvc mvc;
     @Autowired
     private VehicleRepository vehicles;
+    @Autowired
+    private EntityManager entities;
+    @Autowired
+    private TravelRepository travels;
     @Autowired
     private EmbeddedSystemRepository readings;
     @Autowired
@@ -92,6 +100,40 @@ class EditingTests {
                 .andExpect(jsonPath("$.removedAt").doesNotExist());
         admin(get("/vehicle/all/current-locations")).andExpect(jsonPath("$[?(@.vehicleName == 'Jardineira 9')]", hasSize(1)));
         admin(post("/vehicle/" + UUID.randomUUID() + "/restore")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void removedTravelComesBackEvenWhenTodaysRulesWouldRefuseIt() throws Exception {
+        Travel old = new Travel();
+        old.setDriver("Rita Exemplo");
+        old.setDate(new Date(1700000000000L));
+        old.setStartTime(new Date(1700003600000L)); // termina antes de começar, sem veículo
+        old.setEndTime(new Date(1700000000000L));
+        old.setNumberOfTrips(3);
+        String path = "/travel/" + travels.saveAndFlush(old).getId();
+        String range = "/travel/byDateRange?startDate=14/11/2023&endDate=15/11/2023";
+        admin(get(range)).andExpect(jsonPath("$", hasSize(1)));
+
+        admin(delete(path)).andExpect(status().isOk());
+        entities.clear(); // cada pedido real começa sem memória do anterior
+        admin(get(path)).andExpect(status().isNotFound());
+        admin(get(range)).andExpect(jsonPath("$", hasSize(0)));
+        admin(delete(path)).andExpect(status().isNotFound());
+        mvc.perform(post(path + "/restore").with(user("rita").authorities(() -> "USER")).with(csrf())).andExpect(status().isForbidden());
+
+        admin(post(path + "/restore")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(path.substring(8)))
+                .andExpect(jsonPath("$.numberOfTrips").value(3)).andExpect(jsonPath("$.vehicle").value(nullValue()))
+                .andExpect(jsonPath("$.removedAt").doesNotExist());
+        admin(post(path + "/restore")).andExpect(status().isOk());
+        admin(get(range)).andExpect(jsonPath("$", hasSize(1)));
+        admin(post("/travel/" + UUID.randomUUID() + "/restore")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void hoursDoNotDependOnTheServerTimeZone() throws Exception {
+        String path = create("/travel", TRAVEL);
+        admin(get(path)).andExpect(jsonPath("$.startTime", startsWith("2026-12-23T21:45")))
+                .andExpect(jsonPath("$.endTime", startsWith("2026-12-23T22:00")));
     }
 
     @ParameterizedTest

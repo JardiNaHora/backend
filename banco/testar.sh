@@ -21,7 +21,7 @@ insert into tb_embedded_system (id, data_collection_time, gps_position, vehicle_
 insert into tb_travel (id, driver, date, number_of_trips) select gen_random_uuid(), 'Rita Exemplo', now() - n * interval '1 day', n from generate_series(1, 20) n;
 insert into tb_special_occurrence (id, type, reason) values (gen_random_uuid(), 'REMOVE', 'Feriado');
 create table flyway_schema_history (version varchar(50));
-insert into flyway_schema_history values ('1'), ('2');
+insert into flyway_schema_history values ('1'), ('2'), ('3');
 SQL
 sh contar.sh > "$pasta/antes"; pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-antes"
 rodar -1 -f $migracoes/V1__estrutura_inicial.sql 2> /dev/null
@@ -34,6 +34,6 @@ PGDATABASE="$b" IGNORAR=nada sh contar.sh > "$pasta/restaurado"; IGNORAR=nada sh
 igual original restaurado "a cópia restaurada é idêntica"
 if PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null 2>&1; then echo "FALHOU: restaurou por cima de dados" >&2; exit 1; fi
 echo "ok: não restaura por cima de dados"
-rodar -f desfazer/V2__veiculos_e_viagens_editaveis.sql
-sh contar.sh > "$pasta/desfeito"; igual antes desfeito "desfazer a V2 mantém os dados"
-pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-depois"; igual estrutura-antes estrutura-depois "desfazer a V2 devolve a estrutura"
+for v in 3 2; do rodar -f desfazer/V${v}__*.sql; done
+sh contar.sh > "$pasta/desfeito"; igual antes desfeito "desfazer a V3 e a V2 mantém os dados"
+pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-depois"; igual estrutura-antes estrutura-depois "desfazer a V3 e a V2 devolve a estrutura"

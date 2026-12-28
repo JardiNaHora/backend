@@ -145,7 +145,9 @@ public class TravelController {
         }
         
         Date parsedDate = Date.from(dateTime.atZone(ZoneId.systemDefault()).toInstant());
-        travelRepository.deleteByDate(parsedDate);
+        List<Travel> travels = travelRepository.findByDate(parsedDate);
+        travels.forEach(travel -> travel.setRemovedAt(new Date()));
+        travelRepository.saveAll(travels);
         return ResponseEntity.status(HttpStatus.OK).body("Viagens na data " + date + " deletadas com sucesso.");
     }
 
@@ -156,8 +158,18 @@ public class TravelController {
         if (travel0.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Viagem não encontrada.");
         }
-        travelRepository.delete(travel0.get());
+        travel0.get().setRemovedAt(new Date());
+        travelRepository.saveAndFlush(travel0.get());
         return ResponseEntity.status(HttpStatus.OK).body("Cadastro de Viagem deletado com sucesso.");
+    }
+
+    /** Desfaz a exclusão, sem validar de novo: um registro antigo volta como era. Repetir não é erro. */
+    @PostMapping("/travel/{id}/restore")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<Object> restoreTravel(@PathVariable(value = "id") UUID id) {
+        travelRepository.restore(id);
+        return travelRepository.findById(id).<ResponseEntity<Object>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body("Viagem não encontrada."));
     }
 
 }
