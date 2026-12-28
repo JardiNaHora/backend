@@ -25,7 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
-import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -90,7 +90,7 @@ class EditingTests {
         admin(post(path + "/restore")).andExpect(status().isOk());
         admin(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.plate").value("AAA0A09"))
                 .andExpect(jsonPath("$.removedAt").doesNotExist());
-        admin(get("/vehicle/all/current-locations")).andExpect(jsonPath("$[*].vehicleName", contains("Jardineira 9")));
+        admin(get("/vehicle/all/current-locations")).andExpect(jsonPath("$[?(@.vehicleName == 'Jardineira 9')]", hasSize(1)));
         admin(post("/vehicle/" + UUID.randomUUID() + "/restore")).andExpect(status().isNotFound());
     }
 
