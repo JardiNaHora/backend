@@ -1,9 +1,11 @@
 package com.jardinahora.backend.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import org.springframework.hateoas.RepresentationModel;
 
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -19,6 +21,24 @@ public class Vehicle extends RepresentationModel<Vehicle> implements Serializabl
     private String name;
     private String plate;
     private Integer passengers;
+    /** Vazio: em uso. Preenchido: apagado no painel, com o histórico guardado. */
+    @JsonIgnore
+    private Instant removedAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public Instant getRemovedAt() {
+        return removedAt;
+    }
+    public void setRemovedAt(Instant removedAt) {
+        this.removedAt = removedAt;
+    }
 
 
     public UUID getId() {
@@ -45,10 +65,10 @@ public class Vehicle extends RepresentationModel<Vehicle> implements Serializabl
     public void setPlate(String plate) {
         this.plate = plate;
     }
-    public int getPassengers() {
+    public Integer getPassengers() {
         return passengers;
     }
-    public void setPassengers(int passengers) {
+    public void setPassengers(Integer passengers) {
         this.passengers = passengers;
     }
     

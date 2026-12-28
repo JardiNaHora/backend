@@ -8,6 +8,7 @@ import com.jardinahora.backend.repositories.UserRoleRepository;
 import com.jardinahora.backend.services.oauth2.OAuth2UserDetailFactory;
 import com.jardinahora.backend.services.oauth2.OAuth2UserDetails;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -29,6 +30,10 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
 
     private final UserRoleRepository userRoleRepository;
 
+    // E-mail Google que recebe o papel ADMIN ao entrar. Vazio: ninguém recebe.
+    @Value("${admin.email:}")
+    private String adminEmail = "";
+
     @Override
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
 
@@ -42,7 +47,7 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
 
     }
 
-    private OAuth2User checkingOAuth2User(OAuth2UserRequest oAuth2UserRequest, OAuth2User oAuth2User) {
+    OAuth2User checkingOAuth2User(OAuth2UserRequest oAuth2UserRequest, OAuth2User oAuth2User) {
 
         OAuth2UserDetails oAuth2UserDetails =
                 OAuth2UserDetailFactory.getOAuth2UserDetails(
@@ -53,9 +58,13 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
             throw new BaseException("400", "Não é possível encontrar as propriedades OAuth2 do usuário.");
         }
 
-        Optional<User> user = userRepository.findByUsernameAndProviderId(
-                oAuth2UserDetails.getEmail(),
-                oAuth2UserRequest.getClientRegistration().getRegistrationId());
+        String identity = oAuth2UserDetails.getEmail();
+        if (identity == null || identity.isBlank()) {
+            throw new BaseException("400", "Não foi possível obter a identificação da conta no provedor de login.");
+        }
+
+        String registrationId = oAuth2UserRequest.getClientRegistration().getRegistrationId();
+        Optional<User> user = userRepository.findByUsernameAndProviderId(identity, registrationId);
 
         User userDetail;
         if(user.isPresent()) {
@@ -63,12 +72,14 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
             userDetail = user.get();
 
             if(!userDetail.getProviderId()
-                    .equals(oAuth2UserRequest.getClientRegistration().getRegistrationId())) {
+                    .equals(registrationId)) {
                 throw new BaseException("400", "Site de login inválido com " + userDetail.getProviderId());
             }
 
             userDetail = updateOAuth2UserDetail(userDetail, oAuth2UserDetails);
 
+        } else if (!userRepository.findAllByUsername(identity).isEmpty()) {
+            throw new BaseException("409", "Já existe uma conta com este identificador. Entre com o método de login original.");
         } else {
             userDetail = registerNewOAuth2UserDetail(oAuth2UserRequest, oAuth2UserDetails);
         }
@@ -95,13 +106,24 @@ public class CustomOAuth2UserDetailService extends DefaultOAuth2UserService {
 
         user.setRoles(new HashSet<>());
         user.getRoles().add(userRoleRepository.findByName("USER"));
+        grantFirstAdmin(user);
 
         return userRepository.save(user);
     }
 
     public User updateOAuth2UserDetail(User user, OAuth2UserDetails oAuth2UserDetails) {
         user.setUsername(oAuth2UserDetails.getEmail());
+        grantFirstAdmin(user);
         return userRepository.save(user);
+    }
+
+    // Só o Google: ele devolve o e-mail verificado. O GitHub devolve o nome da conta.
+    void grantFirstAdmin(User user) {
+        if (!adminEmail.isBlank() && "google".equals(user.getProviderId())
+                && adminEmail.equalsIgnoreCase(user.getUsername())
+                && user.getRoles().stream().noneMatch(role -> "ADMIN".equals(role.getName()))) {
+            user.getRoles().add(userRoleRepository.findByName("ADMIN"));
+        }
     }
 
 }

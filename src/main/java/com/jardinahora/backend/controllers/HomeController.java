@@ -1,5 +1,6 @@
 package com.jardinahora.backend.controllers;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
@@ -31,8 +32,8 @@ public class HomeController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         response.put("username", authentication.getName());
         response.put("roles", authentication.getAuthorities());
-        response.put("isAuthenticated", authentication.isAuthenticated());
-        response.put("auth", authentication);
+        // Visitante sem login também tem uma autenticação, do tipo anônimo.
+        response.put("isAuthenticated", !(authentication instanceof AnonymousAuthenticationToken));
 
         return response;
     }
