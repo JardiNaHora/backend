@@ -27,7 +27,7 @@ docker build -t jardinahora-api .     # imagem para publicar
 
 | Papel | Acesso |
 | --- | --- |
-| Sem login | `GET /position`, confirmar o e-mail e pedir de novo a confirmação |
+| Sem login | `GET /position`, `GET /special-occurrence/public`, confirmar o e-mail e pedir de novo a confirmação |
 | `USER`, `DRIVER` | Ler viagens, trajetos, veículos e ocorrências; receber notificações |
 | `ADMIN` | Tudo, incluindo usuários, veículos, ocorrências e exclusões |
 
@@ -53,6 +53,8 @@ Mudam os horários de alguns dias, como em feriado ou evento. `GET /special-occu
 ```
 
 `type` é `REMOVE` (cancela as viagens do intervalo) ou `ADD` (acrescenta). `destination` (`CAMPUS` ou `METRO`) e `numberOfTrips` valem só para `ADD`. Datas e horas são as do campus.
+
+`GET /special-occurrence/public` não pede login: traz só as mudanças de hoje em diante, sem o motivo, que é texto livre e pode citar pessoas.
 
 ## Banco
 

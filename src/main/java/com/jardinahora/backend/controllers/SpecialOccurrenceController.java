@@ -1,5 +1,6 @@
 package com.jardinahora.backend.controllers;
 
+import com.jardinahora.backend.dtos.PublicOccurrenceDTO;
 import com.jardinahora.backend.dtos.SpecialOccurrenceDTO;
 import com.jardinahora.backend.models.SpecialOccurrence;
 import com.jardinahora.backend.repositories.SpecialOccurrenceRepository;
@@ -12,6 +13,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
@@ -21,12 +24,21 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SpecialOccurrenceController {
 
+    private static final ZoneId CAMPUS = ZoneId.of("America/Fortaleza");
+
     private final SpecialOccurrenceRepository occurrences;
 
     /** Na ordem de registro. */
     @GetMapping
     public List<SpecialOccurrence> getAll() {
         return occurrences.findByStartDateNotNullOrderByCreatedAtAscIdAsc();
+    }
+
+    /** Sem login: só o que muda nos horários de hoje em diante, na ordem de registro. */
+    @GetMapping("/public")
+    public List<PublicOccurrenceDTO> getPublic() {
+        return occurrences.findByEndDateGreaterThanEqualOrderByCreatedAtAscIdAsc(LocalDate.now(CAMPUS)).stream()
+                .map(PublicOccurrenceDTO::from).toList();
     }
 
     @PostMapping
