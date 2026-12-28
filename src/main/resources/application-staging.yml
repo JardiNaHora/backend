@@ -5,9 +5,14 @@ spring:
     password: ${STAGING_DB_PASSWORD}
     name: jardinahora
 
+  # O banco muda só pelos arquivos de db/migration. Banco que já existia entra como versão 0.
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 0
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         jdbc:
@@ -60,9 +65,12 @@ frontend:
 
 app:
   device-key: ${DEVICE_KEY:}
+  # Só para demonstração e testes no computador. Desligado, sem sinal do veículo não há posição.
+  simulate-position: ${SIMULATE_POSITION:false}
   name: ${APP_NAME:JardiNaHora}
   notification:
     proximity-distance-km: ${NOTIFICATION_PROXIMITY_DISTANCE_KM:0.5}
+    proximity-interval-minutes: ${NOTIFICATION_PROXIMITY_INTERVAL_MINUTES:15}
   firebase:
     enabled: ${FIREBASE_ENABLED:false}
     credentials-path: ${FIREBASE_CREDENTIALS_PATH:}

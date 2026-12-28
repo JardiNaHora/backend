@@ -55,3 +55,5 @@ firebase-credentials-base64.txt
 ### Sistema operacional ###
 .DS_Store
 Thumbs.db
+# cópias do banco têm dados pessoais
+*.copia

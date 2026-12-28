@@ -7,6 +7,7 @@ import com.jardinahora.backend.models.EmbeddedSystem;
 import com.jardinahora.backend.models.Vehicle;
 import com.jardinahora.backend.repositories.VehicleRepository;
 import com.jardinahora.backend.services.EmbeddedSystemService;
+import com.jardinahora.backend.services.PositionService;
 import com.jardinahora.backend.services.ReportService;
 import com.jardinahora.backend.utils.DistanceCalculator;
 import jakarta.validation.Valid;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -46,14 +48,14 @@ public class VehicleController {
     @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<Vehicle> createVehicle(@RequestBody @Valid VehicleDTO vehicleDTO) {
         var vehicleModel = new Vehicle();
-        BeanUtils.copyProperties(vehicleDTO, vehicleModel);
+        BeanUtils.copyProperties(vehicleDTO, vehicleModel, "version");
         return ResponseEntity.status(HttpStatus.CREATED).body(vehicleRepository.save(vehicleModel));
     }
 
     @GetMapping("/vehicle")
     public ResponseEntity<Page<Vehicle>> getAllVehicle(
             @PageableDefault(size = 20, sort = "name") Pageable pageable) {
-        Page<Vehicle> vehiclePage = vehicleRepository.findAll(pageable);
+        Page<Vehicle> vehiclePage = vehicleRepository.findByRemovedAtIsNull(pageable);
         vehiclePage.getContent().forEach(vehicle ->
                 vehicle.add(linkTo(methodOn(VehicleController.class).getOneVehicle(vehicle.getId())).withSelfRel()));
         return ResponseEntity.status(HttpStatus.OK).body(vehiclePage);
@@ -61,9 +63,9 @@ public class VehicleController {
 
     @GetMapping("/vehicle/{id}")
     public ResponseEntity<Object> getOneVehicle(@PathVariable(value = "id") UUID id) {
-        Optional<Vehicle> vehicle0 = vehicleRepository.findById(id);
+        Optional<Vehicle> vehicle0 = vehicleRepository.findByIdAndRemovedAtIsNull(id);
         if (vehicle0.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrada.");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrado.");
         }
         vehicle0.get().add(linkTo(methodOn(VehicleController.class).getAllVehicle(org.springframework.data.domain.Pageable.unpaged())).withRel("Lista de Veículo"));
         return ResponseEntity.status(HttpStatus.OK).body(vehicle0.get());
@@ -73,24 +75,41 @@ public class VehicleController {
     @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<Object> updateVehicle(@PathVariable(value = "id") UUID id,
                                              @RequestBody @Valid VehicleDTO vehicleDTO) {
-        Optional<Vehicle> vehicle0 = vehicleRepository.findById(id);
+        Optional<Vehicle> vehicle0 = vehicleRepository.findByIdAndRemovedAtIsNull(id);
         if(vehicle0.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrada.");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrado.");
         }
         var vehicleModel = vehicle0.get();
-        BeanUtils.copyProperties(vehicleDTO, vehicleModel);
-        return ResponseEntity.status(HttpStatus.OK).body(vehicleRepository.save(vehicleModel));
+        if (vehicleDTO.version() != null && !vehicleDTO.version().equals(vehicleModel.getVersion())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body("Outra pessoa mudou este veículo antes.");
+        }
+        BeanUtils.copyProperties(vehicleDTO, vehicleModel, "version");
+        return ResponseEntity.status(HttpStatus.OK).body(vehicleRepository.saveAndFlush(vehicleModel));
     }
 
     @DeleteMapping("/vehicle/{id}")
     @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<Object> deleteVehicle(@PathVariable(value = "id") UUID id) {
+        Optional<Vehicle> vehicle0 = vehicleRepository.findByIdAndRemovedAtIsNull(id);
+        if (vehicle0.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrado.");
+        }
+        // O veículo some das listas, mas fica guardado com o histórico de posições, e dá para desfazer.
+        vehicle0.get().setRemovedAt(Instant.now());
+        vehicleRepository.save(vehicle0.get());
+        return ResponseEntity.status(HttpStatus.OK).body("Cadastro de Veículo deletado com sucesso.");
+    }
+
+    /** Desfaz a exclusão. Repetir não é erro: o resultado é o mesmo. */
+    @PostMapping("/vehicle/{id}/restore")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<Object> restoreVehicle(@PathVariable(value = "id") UUID id) {
         Optional<Vehicle> vehicle0 = vehicleRepository.findById(id);
         if (vehicle0.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrada.");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrado.");
         }
-        vehicleRepository.delete(vehicle0.get());
-        return ResponseEntity.status(HttpStatus.OK).body("Cadastro de Veículo deletado com sucesso.");
+        vehicle0.get().setRemovedAt(null);
+        return ResponseEntity.status(HttpStatus.OK).body(vehicleRepository.saveAndFlush(vehicle0.get()));
     }
 
     /**
@@ -102,7 +121,7 @@ public class VehicleController {
      */
     @GetMapping("/vehicle/{id}/current-location")
     public ResponseEntity<Object> getCurrentLocation(@PathVariable(value = "id") UUID id) {
-        Optional<Vehicle> vehicleOpt = vehicleRepository.findById(id);
+        Optional<Vehicle> vehicleOpt = vehicleRepository.findByIdAndRemovedAtIsNull(id);
         if (vehicleOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body("Veículo não encontrado.");
@@ -130,7 +149,7 @@ public class VehicleController {
             @PathVariable(value = "id") UUID id,
             @RequestParam(defaultValue = "10") int limit) {
         
-        Optional<Vehicle> vehicleOpt = vehicleRepository.findById(id);
+        Optional<Vehicle> vehicleOpt = vehicleRepository.findByIdAndRemovedAtIsNull(id);
         if (vehicleOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body("Veículo não encontrado.");
@@ -162,7 +181,7 @@ public class VehicleController {
 
     /**
      * RF03: Previsão de chegada do veículo a um destino.
-     * Parâmetros opcionais: destinationLat, destinationLng (padrão: Estação Virgílio Távora, Fortaleza).
+     * Parâmetros opcionais: destinationLat, destinationLng (padrão: Estação Virgílio Távora, em Maracanaú).
      */
     @GetMapping("/vehicle/{id}/arrival-estimate")
     public ResponseEntity<Object> getArrivalEstimate(
@@ -170,7 +189,7 @@ public class VehicleController {
             @RequestParam(required = false) Double destinationLat,
             @RequestParam(required = false) Double destinationLng) {
 
-        Optional<Vehicle> vehicleOpt = vehicleRepository.findById(id);
+        Optional<Vehicle> vehicleOpt = vehicleRepository.findByIdAndRemovedAtIsNull(id);
         if (vehicleOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Veículo não encontrado.");
         }
@@ -184,9 +203,9 @@ public class VehicleController {
         VehicleLocationDTO loc = locationOpt.get();
         Vehicle vehicle = vehicleOpt.get();
 
-        // Destino padrão: Estação Virgílio Távora (Fortaleza) - pode ser configurado depois
-        double destLat = destinationLat != null ? destinationLat : -3.7315;
-        double destLng = destinationLng != null ? destinationLng : -38.5267;
+        // Destino padrão: Estação Virgílio Távora, o mesmo ponto do mapa do painel
+        double destLat = destinationLat != null ? destinationLat : PositionService.METRO[0];
+        double destLng = destinationLng != null ? destinationLng : PositionService.METRO[1];
 
         double distanceKm = DistanceCalculator.calculateDistance(
                 loc.latitude(), loc.longitude(), destLat, destLng);

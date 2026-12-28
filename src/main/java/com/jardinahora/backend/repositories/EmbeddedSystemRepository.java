@@ -37,7 +37,7 @@ public interface EmbeddedSystemRepository extends JpaRepository<EmbeddedSystem, 
     List<EmbeddedSystem> findByVehicleOrderByDataCollectionTimeDesc(Vehicle vehicle);
 
     /**
-     * Busca o dado mais recente de qualquer veículo dentro do intervalo
+     * Dados de todos os veículos em uso dentro do intervalo, do mais recente ao mais antigo
      */
-    Optional<EmbeddedSystem> findFirstByDataCollectionTimeBetweenOrderByDataCollectionTimeDesc(Date startTime, Date endTime);
+    List<EmbeddedSystem> findByVehicleRemovedAtIsNullAndDataCollectionTimeBetweenOrderByDataCollectionTimeDesc(Date startTime, Date endTime);
 }

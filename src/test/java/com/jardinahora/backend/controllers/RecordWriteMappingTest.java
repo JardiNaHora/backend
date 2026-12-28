@@ -13,7 +13,7 @@ class RecordWriteMappingTest {
 
     @Test
     void beanUtilsCopiesRecordAccessorsOnThisSpringVersion() {
-        VehicleDTO vehicleDTO = new VehicleDTO("JARDINEIRA", "J-01", "ABC1D23", 35);
+        VehicleDTO vehicleDTO = new VehicleDTO("JARDINEIRA", "J-01", "ABC1D23", 35, null);
         Vehicle vehicle = new Vehicle();
         BeanUtils.copyProperties(vehicleDTO, vehicle);
         assertEquals("JARDINEIRA", vehicle.getType());

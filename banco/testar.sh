@@ -1,0 +1,39 @@
+#!/bin/sh
+# Testa as migrações, o desfazer, a cópia e a restauração em bancos temporários, com dados inventados.
+# Use só em um PostgreSQL de teste. Precisa de PGHOST, PGUSER e PGPASSWORD de quem pode criar bancos.
+set -eu
+cd "$(dirname "$0")"
+export PGOPTIONS="-c client_min_messages=warning"
+migracoes=../src/main/resources/db/migration
+a="teste_migracao_$$"; b="${a}_volta"; pasta=$(mktemp -d)
+trap 'dropdb --if-exists "$a"; dropdb --if-exists "$b"; rm -rf "$pasta"' EXIT
+rodar() { psql -qv ON_ERROR_STOP=1 "$@" > /dev/null; }
+igual() { cmp "$pasta/$1" "$pasta/$2" || { echo "FALHOU: $3" >&2; diff "$pasta/$1" "$pasta/$2" >&2 || true; exit 1; }; echo "ok: $3"; }
+
+createdb "$a"; export PGDATABASE="$a"
+rodar -1 -f $migracoes/V1__estrutura_inicial.sql
+rodar -1 <<'SQL'
+insert into tb_user_roles (role_name) values ('ADMIN');
+insert into tb_user (user_id, username) values (gen_random_uuid(), 'ana@exemplo.test');
+insert into user_role select user_id, role_id from tb_user, tb_user_roles;
+insert into tb_vehicle (id, name, plate, passengers) values (gen_random_uuid(), 'Jardineira 1', 'AAA0A00', 35);
+insert into tb_embedded_system (id, data_collection_time, gps_position, vehicle_id) select gen_random_uuid(), now(), '-3.87,-38.61', id from tb_vehicle;
+insert into tb_travel (id, driver, date, number_of_trips) select gen_random_uuid(), 'Rita Exemplo', now() - n * interval '1 day', n from generate_series(1, 20) n;
+insert into tb_special_occurrence (id, type, reason) values (gen_random_uuid(), 'REMOVE', 'Feriado');
+create table flyway_schema_history (version varchar(50));
+insert into flyway_schema_history values ('1'), ('2');
+SQL
+sh contar.sh > "$pasta/antes"; pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-antes"
+rodar -1 -f $migracoes/V1__estrutura_inicial.sql 2> /dev/null
+sh contar.sh > "$pasta/repetida"; igual antes repetida "V1 em banco que já existe não muda dados"
+for v in $migracoes/V*.sql; do case $v in */V1__*) ;; *) rodar -1 -f "$v" ;; esac; done
+sh contar.sh > "$pasta/depois"; igual antes depois "as migrações não mudam dados"
+sh copiar.sh "$pasta/copia" > /dev/null
+createdb "$b"; PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null
+PGDATABASE="$b" IGNORAR=nada sh contar.sh > "$pasta/restaurado"; IGNORAR=nada sh contar.sh > "$pasta/original"
+igual original restaurado "a cópia restaurada é idêntica"
+if PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null 2>&1; then echo "FALHOU: restaurou por cima de dados" >&2; exit 1; fi
+echo "ok: não restaura por cima de dados"
+rodar -f desfazer/V2__veiculos_e_viagens_editaveis.sql
+sh contar.sh > "$pasta/desfeito"; igual antes desfeito "desfazer a V2 mantém os dados"
+pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-depois"; igual estrutura-antes estrutura-depois "desfazer a V2 devolve a estrutura"

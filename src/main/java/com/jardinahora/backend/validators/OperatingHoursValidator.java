@@ -12,12 +12,13 @@ import java.time.format.DateTimeParseException;
 /**
  * Implementação do validador de horário de funcionamento
  * 
- * RN01: A "Jardineira" funciona de segunda a sexta-feira, das 7h às 21h55.
+ * RN01: A "Jardineira" funciona de segunda a sexta-feira, das 7h às 22h, como no quadro do site do campus
+ * (https://portal.ifce.edu.br/campus/maracanau/o-campus/, visto em 27/12/2026: a última viagem vai de 21h45 a 22h).
  */
 public class OperatingHoursValidator implements ConstraintValidator<ValidOperatingHours, String> {
 
     private static final LocalTime START_TIME = LocalTime.of(7, 0);  // 7h
-    private static final LocalTime END_TIME = LocalTime.of(21, 55); // 21h55
+    private static final LocalTime END_TIME = LocalTime.of(22, 0); // 22h
     
     // Formatos aceitos para data/hora
     private static final DateTimeFormatter[] FORMATTERS = {
@@ -56,7 +57,7 @@ public class OperatingHoursValidator implements ConstraintValidator<ValidOperati
             return false;
         }
 
-        // Verifica se está no horário de funcionamento (7h às 21h55)
+        // Verifica se está no horário de funcionamento (7h às 22h)
         LocalTime time = dateTime.toLocalTime();
         if (time.isBefore(START_TIME) || time.isAfter(END_TIME)) {
             if (context != null) {

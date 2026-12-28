@@ -115,6 +115,9 @@ public class TravelController {
         }
         
         var travelModel = travel0.get();
+        if (travelDTO.version() != null && !travelDTO.version().equals(travelModel.getVersion())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body("Outra pessoa mudou esta viagem antes.");
+        }
         
         // Converte strings de data/hora para Date usando DateTimeConverter
         LocalDateTime dateTime = DateTimeConverter.parse(travelDTO.date());
@@ -129,7 +132,7 @@ public class TravelController {
         travelModel.setDistanceTraveled(travelDTO.distanceTraveled());
         travelModel.setNumberOfTrips(travelDTO.numberOfTrips());
         
-        return ResponseEntity.status(HttpStatus.OK).body(travelRepository.save(travelModel));
+        return ResponseEntity.status(HttpStatus.OK).body(travelRepository.saveAndFlush(travelModel));
     }
 
     // Método para deletar por data

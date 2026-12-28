@@ -21,6 +21,14 @@ public class Travel extends RepresentationModel<Travel> implements Serializable 
     private Date endTime;
     private Integer distanceTraveled;
     private Integer numberOfTrips;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    public Long getVersion() {
+        return version;
+    }
     public UUID getId() {
         return id;
     }

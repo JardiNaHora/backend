@@ -5,6 +5,9 @@ spring:
     username: teste@exemplo.test
   datasource:
     url: jdbc:h2:mem:jardinahora;MODE=PostgreSQL
+  # O banco em memória nasce das classes. As migrações são testadas no PostgreSQL: banco/testar.sh.
+  flyway:
+    enabled: false
   jpa:
     hibernate:
       ddl-auto: create-drop
@@ -26,3 +29,4 @@ admin:
 app:
   name: JardiNaHora
   device-key: chave-de-teste
+  simulate-position: true

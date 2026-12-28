@@ -12,14 +12,14 @@ import java.lang.annotation.Target;
 /**
  * Validador customizado para validar horário de funcionamento
  * 
- * RN01: A "Jardineira" funciona de segunda a sexta-feira, das 7h às 21h55.
+ * RN01: A "Jardineira" funciona de segunda a sexta-feira, das 7h às 22h.
  */
 @Documented
 @Constraint(validatedBy = OperatingHoursValidator.class)
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ValidOperatingHours {
-    String message() default "A Jardineira funciona apenas de segunda a sexta-feira, das 7h às 21h55";
+    String message() default "A Jardineira funciona apenas de segunda a sexta-feira, das 7h às 22h";
     Class<?>[] groups() default {};
     Class<? extends Payload>[] payload() default {};
 }

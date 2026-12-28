@@ -128,7 +128,7 @@ public class EmbeddedSystemServiceImpl implements EmbeddedSystemService {
     
     @Override
     public List<EmbeddedSystem> getRecentLocationsByVehicleId(UUID vehicleId, int limit) {
-        Optional<Vehicle> vehicleOpt = vehicleRepository.findById(vehicleId);
+        Optional<Vehicle> vehicleOpt = vehicleRepository.findByIdAndRemovedAtIsNull(vehicleId);
         if (vehicleOpt.isEmpty()) {
             return List.of();
         }
@@ -143,7 +143,7 @@ public class EmbeddedSystemServiceImpl implements EmbeddedSystemService {
     
     @Override
     public List<VehicleLocationDTO> getAllActiveVehicleLocations() {
-        List<Vehicle> vehicles = vehicleRepository.findAll();
+        List<Vehicle> vehicles = vehicleRepository.findByRemovedAtIsNull();
         
         return vehicles.stream()
             .map(vehicle -> {
@@ -228,7 +228,7 @@ public class EmbeddedSystemServiceImpl implements EmbeddedSystemService {
         try {
             // Tenta como UUID primeiro
             UUID vehicleId = UUID.fromString(identifier);
-            Optional<Vehicle> vehicleOpt = vehicleRepository.findById(vehicleId);
+            Optional<Vehicle> vehicleOpt = vehicleRepository.findByIdAndRemovedAtIsNull(vehicleId);
             if (vehicleOpt.isPresent()) {
                 return vehicleOpt.get();
             }
@@ -238,7 +238,7 @@ public class EmbeddedSystemServiceImpl implements EmbeddedSystemService {
         }
         
         // Busca por nome
-        Optional<Vehicle> vehicleByName = vehicleRepository.findAll().stream()
+        Optional<Vehicle> vehicleByName = vehicleRepository.findByRemovedAtIsNull().stream()
             .filter(v -> v.getName() != null && v.getName().equalsIgnoreCase(identifier))
             .findFirst();
         
@@ -247,7 +247,7 @@ public class EmbeddedSystemServiceImpl implements EmbeddedSystemService {
         }
         
         // Busca por placa
-        Optional<Vehicle> vehicleByPlate = vehicleRepository.findAll().stream()
+        Optional<Vehicle> vehicleByPlate = vehicleRepository.findByRemovedAtIsNull().stream()
             .filter(v -> v.getPlate() != null && v.getPlate().equalsIgnoreCase(identifier))
             .findFirst();
         
