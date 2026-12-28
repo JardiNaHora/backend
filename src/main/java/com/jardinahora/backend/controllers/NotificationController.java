@@ -78,8 +78,9 @@ public class NotificationController {
      * Remove token de dispositivo
      */
     @DeleteMapping("/device-token/{token}")
-    public ResponseEntity<BaseResponse> unregisterDeviceToken(@PathVariable String token) {
-        BaseResponse response = pushNotificationService.unregisterDeviceToken(token);
+    public ResponseEntity<BaseResponse> unregisterDeviceToken(@PathVariable String token,
+                                                              @AuthenticationPrincipal UserDetails userDetails) {
+        BaseResponse response = pushNotificationService.unregisterDeviceToken(getCurrentUser(userDetails), token);
         return ResponseEntity.status(HttpStatus.valueOf(Integer.parseInt(response.getCode()))).body(response);
     }
 

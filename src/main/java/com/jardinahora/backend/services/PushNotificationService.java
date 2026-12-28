@@ -29,7 +29,7 @@ public interface PushNotificationService {
     /**
      * Remove um token de dispositivo
      */
-    BaseResponse unregisterDeviceToken(String token);
+    BaseResponse unregisterDeviceToken(User user, String token);
     
     /**
      * Atualiza a localização do usuário para detecção de proximidade

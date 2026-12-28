@@ -218,8 +218,9 @@ public class UserServiceImpl implements UserService {
         
         // Se já está confirmado, não precisa reenviar
         if (user.isEmailConfirmed()) {
-            response.setCode(String.valueOf(HttpStatus.BAD_REQUEST.value()));
-            response.setMessage("Este e-mail já foi confirmado.");
+            // Mesma resposta de quem não tem cadastro: a rota é pública.
+            response.setCode(String.valueOf(HttpStatus.OK.value()));
+            response.setMessage("Se o e-mail estiver cadastrado, um novo link de confirmação será enviado.");
             return response;
         }
         
@@ -241,7 +242,7 @@ public class UserServiceImpl implements UserService {
         log.info("E-mail de confirmação reenviado para: {}", email);
         
         response.setCode(String.valueOf(HttpStatus.OK.value()));
-        response.setMessage("Um novo e-mail de confirmação foi enviado. Verifique sua caixa de entrada.");
+        response.setMessage("Se o e-mail estiver cadastrado, um novo link de confirmação será enviado.");
         
         return response;
     }

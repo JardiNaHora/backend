@@ -22,6 +22,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -45,6 +47,13 @@ public class PushNotificationServiceImpl implements PushNotificationService {
      */
     @Value("${app.notification.proximity-distance-km:0.5}")
     private double proximityDistanceKm;
+
+    /**
+     * Espera entre dois avisos de proximidade do mesmo veículo para a mesma pessoa. O veículo envia a posição
+     * a cada poucos segundos: sem a espera, seria um aviso por envio.
+     */
+    @Value("${app.notification.proximity-interval-minutes:15}")
+    private long proximityIntervalMinutes;
 
     @Override
     @Transactional
@@ -106,11 +115,13 @@ public class PushNotificationServiceImpl implements PushNotificationService {
 
     @Override
     @Transactional
-    public BaseResponse unregisterDeviceToken(String token) {
+    public BaseResponse unregisterDeviceToken(User user, String token) {
         BaseResponse response = new BaseResponse();
 
         try {
-            Optional<DeviceToken> deviceTokenOpt = deviceTokenRepository.findByToken(token);
+            Optional<DeviceToken> deviceTokenOpt = deviceTokenRepository.findByToken(token)
+                    // O token de outra pessoa responde como se não existisse.
+                    .filter(found -> user != null && found.getUser().getId().equals(user.getId()));
             
             if (deviceTokenOpt.isPresent()) {
                 DeviceToken deviceToken = deviceTokenOpt.get();
@@ -118,7 +129,7 @@ public class PushNotificationServiceImpl implements PushNotificationService {
                 deviceToken.setActive(false);
                 deviceTokenRepository.save(deviceToken);
                 
-                log.info("Token de dispositivo desativado: {}", token);
+                log.info("Token de dispositivo desativado para usuário: {}", user.getUsername());
                 
                 response.setCode(String.valueOf(HttpStatus.OK.value()));
                 response.setMessage("Token de dispositivo removido com sucesso");
@@ -152,9 +163,6 @@ public class PushNotificationServiceImpl implements PushNotificationService {
             
             deviceTokenRepository.saveAll(tokens);
             
-            log.info("Localização atualizada para usuário: {} - Lat: {}, Lng: {}", 
-                user.getUsername(), latitude, longitude);
-            
             response.setCode(String.valueOf(HttpStatus.OK.value()));
             response.setMessage("Localização atualizada com sucesso");
             
@@ -182,6 +190,7 @@ public class PushNotificationServiceImpl implements PushNotificationService {
             }
 
             Vehicle vehicle = vehicleOpt.get();
+            Date recently = Date.from(Instant.now().minus(Duration.ofMinutes(proximityIntervalMinutes)));
             
             // Busca todos os tokens ativos com notificações habilitadas
             List<DeviceToken> activeTokens = deviceTokenRepository.findByIsActiveTrueAndNotificationEnabledTrue();
@@ -199,7 +208,8 @@ public class PushNotificationServiceImpl implements PushNotificationService {
                 );
                 
                 // Se estiver dentro da distância de proximidade, envia notificação
-                if (distance <= proximityDistanceKm) {
+                if (distance <= proximityDistanceKm && !notificationRepository.existsByUserAndVehicleAndNotificationTypeAndSendDateAfter(
+                        token.getUser(), vehicle, "proximity", recently)) {
                     String message = String.format(
                         "A %s está próxima! Distância: %.2f km",
                         vehicle.getName() != null ? vehicle.getName() : "Jardineira",
