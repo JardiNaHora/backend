@@ -9,7 +9,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.boot.web.servlet.ServletListenerRegistrationBean;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -80,8 +86,19 @@ public class SecurityConfig {
                 .build();
     }*/
 
+    /** Quem está dentro: é o que permite encerrar a sessão de quem perdeu um acesso. */
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    @Bean
+    public static ServletListenerRegistrationBean<HttpSessionEventPublisher> httpSessionEventPublisher() {
+        return new ServletListenerRegistrationBean<>(new HttpSessionEventPublisher());
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAttempts attempts) throws Exception {
 
         AuthenticationManagerBuilder builder = http.getSharedObject(AuthenticationManagerBuilder.class);
 
@@ -122,8 +139,17 @@ public class SecurityConfig {
 //                    form.loginPage("/login");
                     form.loginPage(frontendUrl+"/login");
                     form.loginProcessingUrl("/sign-in");
-//                    form.defaultSuccessUrl("/home/index", true);
-                    form.defaultSuccessUrl(frontendUrl+"/home", true);
+                    form.successHandler((request, response, authentication) -> {
+                        attempts.succeeded(request.getParameter("username"), request.getRemoteAddr());
+                        response.sendRedirect(frontendUrl + "/home");
+                    });
+                    form.failureHandler((request, response, failure) -> {
+                        // Falha interna, como banco fora do ar, não é senha errada.
+                        if (!(failure instanceof AuthenticationServiceException)) {
+                            attempts.failed(request.getParameter("username"), request.getRemoteAddr());
+                        }
+                        response.sendRedirect(frontendUrl + "/login?error");
+                    });
                     form.permitAll();
                 })
                 .logout(logout -> {
@@ -136,6 +162,7 @@ public class SecurityConfig {
 //                    logout.logoutSuccessUrl("/login?logout");
                     logout.logoutSuccessUrl(frontendUrl+"/login?logout");
                 })
+                .addFilterBefore(new LoginAttemptsFilter(attempts, frontendUrl + "/login"), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling( exception -> {
                     exception.accessDeniedHandler((request, response, denied) -> response.setStatus(403));
                 })
@@ -153,6 +180,9 @@ public class SecurityConfig {
                 })
                 .sessionManagement(session -> {
                     session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED);
+                    // Sem limite de aparelhos por pessoa. A sessão encerrada responde 401, e o painel pede para entrar.
+                    session.maximumSessions(-1).sessionRegistry(sessionRegistry())
+                            .expiredSessionStrategy(event -> event.getResponse().setStatus(401));
                 })
         ;
 

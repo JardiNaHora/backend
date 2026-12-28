@@ -104,7 +104,7 @@ class SecurityTests {
     @ParameterizedTest
     @CsvSource({
             "GET,/user-all", "GET,/api/check-register/pessoa@exemplo.test", "POST,/user", "GET,/admin/get",
-            "GET,/admin/reports/trips-count", "POST,/travel", "POST,/trip", "POST,/vehicle",
+            "GET,/admin/reports/trips-count", "POST,/travel", "POST,/trip", "POST,/vehicle", "POST,/vehicle/{id}/restore", "DELETE,/user/pessoa@exemplo.test/ADMIN",
             "PUT,/user/{id}", "PUT,/travel/{id}", "PUT,/trip/{id}", "PUT,/vehicle/{id}",
             "DELETE,/user/{id}", "DELETE,/travel/{id}", "DELETE,/travel/byDate/2023-12-01", "DELETE,/trip/{id}", "DELETE,/vehicle/{id}"
     })

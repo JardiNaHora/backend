@@ -7,6 +7,7 @@ import com.jardinahora.backend.repositories.UserRepository;
 import com.jardinahora.backend.dtos.UserDTO;
 import com.jardinahora.backend.repositories.UserRoleRepository;
 import com.jardinahora.backend.responses.BaseResponse;
+import com.jardinahora.backend.services.AccessService;
 import com.jardinahora.backend.services.UserService;
 import jakarta.validation.Valid;
 import org.springframework.beans.BeanUtils;
@@ -20,6 +21,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
@@ -39,6 +41,9 @@ public class UserController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private AccessService accessService;
 
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
@@ -100,36 +105,34 @@ public class UserController {
 
     @PutMapping("/user/{id}")
     @PreAuthorize("hasAuthority('ADMIN')")
+    @Transactional
     public ResponseEntity<Object> updateUser(@PathVariable(value = "id") UUID id,
                                                 @RequestBody @Valid UserDTO userDTO) {
+        accessService.lockAdmins();
         Optional<User> user0 = userRepository.findById(id);
         if(user0.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Usuário não encontrado.");
         }
+        // Dentro da transação, o que muda no cadastro é gravado: confere tudo antes de mudar.
+        UserRole userRole = userRoleRepository.findByName(userDTO.getRole());
+        if (userRole == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Perfil inválido.");
+        }
         var userModel = user0.get();
+        if (!"ADMIN".equals(userRole.getName()) && accessService.isLastAdmin(userModel)) {
+            return answer(AccessService.Result.LAST_ADMIN, null);
+        }
+        accessService.endSessions(userModel.getUsername());
         BeanUtils.copyProperties(userDTO, userModel, "password", "role");
-        if (userDTO.getPassword() != null) {
-            userModel.setPassword(passwordEncoder.encode(userDTO.getPassword()));
-        }
-        if (userDTO.getRole() != null) {
-            UserRole userRole = userRoleRepository.findByName(userDTO.getRole());
-            if (userRole == null) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Perfil inválido.");
-            }
-            userModel.setRoles(new HashSet<>(Set.of(userRole)));
-        }
+        userModel.setPassword(passwordEncoder.encode(userDTO.getPassword()));
+        userModel.setRoles(new HashSet<>(Set.of(userRole)));
         return ResponseEntity.status(HttpStatus.OK).body(userRepository.save(userModel));
     }
 
     @DeleteMapping("/user/{id}")
     @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<Object> deleteUser(@PathVariable(value = "id") UUID id) {
-        Optional<User> user0 = userRepository.findById(id);
-        if (user0.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Usuário não encontrado.");
-        }
-        userRepository.delete(user0.get());
-        return ResponseEntity.status(HttpStatus.OK).body("Cadastro de Usuário deletado com sucesso.");
+        return answer(accessService.deleteUser(id), "Cadastro de Usuário deletado com sucesso.");
     }
 
     @PostMapping("/user/{email}/{role}")
@@ -149,6 +152,22 @@ public class UserController {
         user.getRoles().add(userRole);
         userService.save(user);
         return ResponseEntity.status(HttpStatus.OK).body("Perfil atualizado com sucesso.");
+    }
+
+    /** Retira DRIVER ou ADMIN. A pessoa entra de novo para continuar com os acessos que sobraram. */
+    @DeleteMapping("/user/{email}/{role}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<Object> removeRole(@PathVariable String email, @PathVariable String role) {
+        return answer(accessService.removeRole(email, role), "Perfil atualizado com sucesso.");
+    }
+
+    private static ResponseEntity<Object> answer(AccessService.Result result, String done) {
+        return switch (result) {
+            case DONE -> ResponseEntity.ok(done);
+            case NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND).body("Usuário não encontrado.");
+            case INVALID_ROLE -> ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Perfil inválido.");
+            case LAST_ADMIN -> ResponseEntity.status(HttpStatus.CONFLICT).body("É a última pessoa com acesso de administração.");
+        };
     }
 
     /**

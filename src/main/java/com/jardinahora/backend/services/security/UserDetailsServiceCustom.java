@@ -34,7 +34,7 @@ public class UserDetailsServiceCustom implements UserDetailsService {
         User user = userRepository.findByUsername(username);
 
         if(ObjectUtils.isEmpty(user)){
-            throw new BaseException(String.valueOf(HttpStatus.BAD_REQUEST), "User not found");
+            return null; // Vira "User not found": e-mail que não existe responde igual a senha errada.
         }
 
         return new UserDetailsCustom(
