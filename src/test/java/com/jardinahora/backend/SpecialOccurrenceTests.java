@@ -13,6 +13,16 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -59,6 +69,42 @@ class SpecialOccurrenceTests {
                 .andExpect(jsonPath("$[1].numberOfTrips").value(2));
         as("DRIVER", get("/special-occurrence")).andExpect(status().isOk());
         mvc.perform(get("/special-occurrence")).andExpect(status().is3xxRedirection());
+    }
+
+    @Test
+    void withoutLoginOnlyTheScheduleChangesFromTodayOnAreRead() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("America/Fortaleza"));
+        // Semanas inteiras têm sempre um dia útil.
+        String body = """
+                {"type": "REMOVE", "startDate": "%s", "endDate": "%s", "startTime": "%s", "endTime": "12:20", "reason": "Motivo reservado"}""";
+        create(body.formatted(today.minusDays(7), today.minusDays(1), "07:00"));
+        create(body.formatted(today.minusDays(7), today, "11:40"));
+        create(ADD.replace("2026-12-22", next(DayOfWeek.MONDAY, today).toString()));
+
+        String answer = mvc.perform(get("/special-occurrence/public")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].startTime", contains("11:40", "22:00")))
+                .andExpect(jsonPath("$[0].type").value("REMOVE"))
+                .andExpect(jsonPath("$[0].endDate").value(today.toString()))
+                .andExpect(jsonPath("$[1].destination").value("METRO"))
+                .andReturn().getResponse().getContentAsString();
+        for (Map<String, ?> item : JsonPath.<List<Map<String, ?>>>read(answer, "$")) {
+            assertThat(item.keySet()).isEqualTo(Set.of("type", "startDate", "endDate", "startTime", "endTime", "destination", "numberOfTrips"));
+        }
+        as("USER", get("/special-occurrence/public")).andExpect(status().isOk());
+    }
+
+    private static LocalDate next(DayOfWeek day, LocalDate from) {
+        return from.with(TemporalAdjusters.next(day));
+    }
+
+    @Test
+    void publicAddressIsOnlyForReading() throws Exception {
+        create(REMOVE);
+        for (var request : new MockHttpServletRequestBuilder[]{post("/special-occurrence/public"), put("/special-occurrence/public"),
+                delete("/special-occurrence/public"), delete("/special-occurrence/" + UUID.randomUUID())}) {
+            mvc.perform(request.with(csrf()).contentType(MediaType.APPLICATION_JSON).content(REMOVE)).andExpect(status().is3xxRedirection());
+        }
+        as("USER", get("/special-occurrence")).andExpect(jsonPath("$[*].reason", contains("Primeira")));
     }
 
     @Test

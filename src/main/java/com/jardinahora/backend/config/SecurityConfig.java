@@ -122,6 +122,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(customizer -> customizer
                         .requestMatchers("/home/auth").permitAll()
                         .requestMatchers(HttpMethod.GET, "/position").permitAll()
+                        // Só o que muda nos horários, sem o motivo. A lista completa pede login.
+                        .requestMatchers(HttpMethod.GET, "/special-occurrence/public").permitAll()
                         // O sistema embarcado (ESP32) não faz login: o controller confere a chave X-Device-Key
                         .requestMatchers("/api/embedded-system/data").permitAll()
                         // Endpoints públicos para confirmação de e-mail
