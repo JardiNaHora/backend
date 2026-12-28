@@ -21,19 +21,35 @@ insert into tb_embedded_system (id, data_collection_time, gps_position, vehicle_
 insert into tb_travel (id, driver, date, number_of_trips) select gen_random_uuid(), 'Rita Exemplo', now() - n * interval '1 day', n from generate_series(1, 20) n;
 insert into tb_special_occurrence (id, type, reason) values (gen_random_uuid(), 'REMOVE', 'Feriado');
 create table flyway_schema_history (version varchar(50));
-insert into flyway_schema_history values ('1'), ('2'), ('3');
+insert into flyway_schema_history values ('1'), ('2'), ('3'), ('4');
 SQL
 sh contar.sh > "$pasta/antes"; pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-antes"
 rodar -1 -f $migracoes/V1__estrutura_inicial.sql 2> /dev/null
 sh contar.sh > "$pasta/repetida"; igual antes repetida "V1 em banco que já existe não muda dados"
 for v in $migracoes/V*.sql; do case $v in */V1__*) ;; *) rodar -1 -f "$v" ;; esac; done
 sh contar.sh > "$pasta/depois"; igual antes depois "as migrações não mudam dados"
+# Com histórico grande, a posição atual e a última de um veículo parado não podem ler a tabela inteira. Nada disto fica no banco.
+psql -qAtX -v ON_ERROR_STOP=1 > "$pasta/planos" <<'SQL'
+begin;
+insert into tb_vehicle (id, name) values ('00000000-0000-0000-0000-000000000001', 'Parado'), ('00000000-0000-0000-0000-000000000002', 'Na rua');
+insert into tb_embedded_system (id, data_collection_time, vehicle_id)
+select gen_random_uuid(), now() - n * interval '5 seconds', '00000000-0000-0000-0000-000000000002' from generate_series(1, 50000) n;
+insert into tb_embedded_system (id, data_collection_time, vehicle_id) values (gen_random_uuid(), now() - interval '1 year', '00000000-0000-0000-0000-000000000001');
+analyze tb_embedded_system;
+explain select * from tb_embedded_system e join tb_vehicle v on v.id = e.vehicle_id
+where v.removed_at is null and data_collection_time between now() - interval '30 seconds' and now() + interval '30 seconds' order by data_collection_time desc;
+explain select * from tb_embedded_system where vehicle_id = '00000000-0000-0000-0000-000000000001' order by data_collection_time desc limit 1;
+rollback;
+SQL
+for indice in ix_embedded_system_time ix_embedded_system_vehicle_time; do grep -q "$indice" "$pasta/planos" || { echo "FALHOU: a busca da posição não usa $indice" >&2; cat "$pasta/planos" >&2; exit 1; }; done
+if grep -q "Seq Scan on tb_embedded_system" "$pasta/planos"; then echo "FALHOU: a posição lê o histórico inteiro" >&2; cat "$pasta/planos" >&2; exit 1; fi
+echo "ok: a posição não lê o histórico inteiro"
 sh copiar.sh "$pasta/copia" > /dev/null
 createdb "$b"; PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null
 PGDATABASE="$b" IGNORAR=nada sh contar.sh > "$pasta/restaurado"; IGNORAR=nada sh contar.sh > "$pasta/original"
 igual original restaurado "a cópia restaurada é idêntica"
 if PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null 2>&1; then echo "FALHOU: restaurou por cima de dados" >&2; exit 1; fi
 echo "ok: não restaura por cima de dados"
-for v in 3 2; do rodar -f desfazer/V${v}__*.sql; done
-sh contar.sh > "$pasta/desfeito"; igual antes desfeito "desfazer a V3 e a V2 mantém os dados"
-pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-depois"; igual estrutura-antes estrutura-depois "desfazer a V3 e a V2 devolve a estrutura"
+for v in 4 3 2; do rodar -f desfazer/V${v}__*.sql; done
+sh contar.sh > "$pasta/desfeito"; igual antes desfeito "desfazer a V4, a V3 e a V2 mantém os dados"
+pg_dump --schema-only | grep -v restrict > "$pasta/estrutura-depois"; igual estrutura-antes estrutura-depois "desfazer a V4, a V3 e a V2 devolve a estrutura"
