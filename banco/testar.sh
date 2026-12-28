@@ -48,6 +48,19 @@ sh copiar.sh "$pasta/copia" > /dev/null
 createdb "$b"; PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null
 PGDATABASE="$b" IGNORAR=nada sh contar.sh > "$pasta/restaurado"; IGNORAR=nada sh contar.sh > "$pasta/original"
 igual original restaurado "a cópia restaurada é idêntica"
+rodar <<'SQL'
+create table teste_contar (id int, nome text);
+insert into teste_contar values (1, 'Ana'), (2, 'Rita'), (2, 'Rita');
+SQL
+resumo() { sh contar.sh | grep '^teste_contar '; }
+r1=$(resumo)
+rodar -c "delete from teste_contar; insert into teste_contar values (2, 'Rita'), (1, 'Ana'), (2, 'Rita')"; r2=$(resumo)
+rodar -c "delete from teste_contar; insert into teste_contar values (2, 'Rita'), (1, 'Ana'), (1, 'Ana')"; r3=$(resumo)
+rodar -c "drop table teste_contar"
+[ "$r1" = "$r2" ] && [ "$r1" != "$r3" ] || { echo "FALHOU: a contagem não percebe a mudança, ou depende da ordem" >&2; exit 1; }
+echo "ok: a contagem percebe um registro mudado e não depende da ordem"
+if PGDATABASE="${a}_nao_existe" sh contar.sh > /dev/null 2>&1; then echo "FALHOU: a contagem não avisa que o banco não respondeu" >&2; exit 1; fi
+echo "ok: a contagem para com erro se o banco não responde"
 if PGDATABASE="$b" sh restaurar.sh "$pasta/copia" > /dev/null 2>&1; then echo "FALHOU: restaurou por cima de dados" >&2; exit 1; fi
 echo "ok: não restaura por cima de dados"
 for v in 4 3 2; do rodar -f desfazer/V${v}__*.sql; done
