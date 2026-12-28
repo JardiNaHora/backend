@@ -25,14 +25,25 @@ docker build -t jardinahora-api .     # imagem para publicar
 | Papel | Acesso |
 | --- | --- |
 | Sem login | `GET /position` |
-| `USER`, `DRIVER` | Ler viagens, trajetos e veículos; receber notificações |
-| `ADMIN` | Tudo, incluindo usuários, veículos e exclusões |
+| `USER`, `DRIVER` | Ler viagens, trajetos, veículos e ocorrências; receber notificações |
+| `ADMIN` | Tudo, incluindo usuários, veículos, ocorrências e exclusões |
 
 Toda escrita do painel precisa do cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`.
 
 ## Posição
 
 O ESP32 envia os dados para `POST /api/embedded-system/data`, com o cabeçalho `X-Device-Key`. `GET /position` devolve a posição mais recente, se tiver até 30 segundos. Sem dado recente, devolve uma posição simulada, com `simulated: true`.
+
+## Ocorrências
+
+Mudam os horários de alguns dias, como em feriado ou evento. `GET /special-occurrence` lista na ordem de registro, `POST` registra e `DELETE /special-occurrence/{id}` apaga.
+
+```json
+{"type": "ADD", "startDate": "2026-12-22", "endDate": "2026-12-23", "startTime": "22:00", "endTime": "22:10",
+ "destination": "METRO", "numberOfTrips": 2, "reason": "Evento"}
+```
+
+`type` é `REMOVE` (cancela as viagens do intervalo) ou `ADD` (acrescenta). `destination` (`CAMPUS` ou `METRO`) e `numberOfTrips` valem só para `ADD`. Datas e horas são as do campus. As colunas novas são criadas quando a API inicia.
 
 ## Login com painel e API em endereços diferentes
 
